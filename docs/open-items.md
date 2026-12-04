@@ -635,6 +635,209 @@ that is in place.
     app has to fetch it on first run instead, which changes its design. Settle
     this before building much.
 
+## Enclosure (new, 29 November)
+
+**Its own repository**, `jetsontv-enclosure`, beside this one and not yet
+published; not a directory in this one. It holds a two-part printed case for
+the **A02** developer-kit carrier, modelled in SolidCraft: a SHIELD-style
+faceted shell over a base that carries the board and the rear I/O panel. That
+repository's `README.md` has the geometry, where each number came from, and
+how to print and assemble it. The case has been checked in CAD against a block
+model of the board and **has never been printed**. A review of it on
+29 November found one weak point and some tight fits, and the design was
+revised for them on 1 December (item 33, closed below). The items stay on
+this list because it is the one list for the whole project.
+
+29. **Print it and fit a board.** *Waiting on a print.* In this order, so
+    that each step is done before a dearer one that depends on it:
+    - Before printing anything, three readings off a real board, and the
+      look at its underside in 30:
+      - Put a card in a developer module, push it in until it latches, and
+        measure how far it stands out past the module's front edge. The
+        shell's front wall is 3.0 mm from that edge. The mock-up now has a
+        card standing 2.5 mm out, which leaves 0.5 mm, but the 2.5 mm is an
+        estimate; NVIDIA's drawing only shows at least 1.3 mm. If the card
+        stands out more than about 2 mm, cut a pocket in the inside of the
+        front wall before printing the shell. One 15 mm wide, 5 mm tall and
+        1.2 mm deep (X −4.4 to 10.6, Z 12.2 to 17.2) was tried in CAD: it
+        leaves 1.2 mm of wall and needs no support.
+      - Measure the height of the DC jack above the board. The CAD model has
+        11.0 mm, read off NVIDIA's drawing to ±0.25 mm, and the insert rib
+        in the shell passes over it at 11.8 mm.
+      - Look at the board's two rear corners, within 8 mm of the side edge
+        and 22 mm of the rear edge. The shell's two insert ribs come down
+        there, to 11.8 mm above the board on the DC-jack side and 5.9 mm on
+        the micro-USB side; they end up within 18 mm of the rear edge, and
+        the shell is lowered up to 4 mm forward of that. On the B01 layout
+        and in NVIDIA's top view of the A02 only the DC jack, the micro-USB
+        connector and chip-size parts are there. Nothing else should reach
+        that height.
+    - The rear 6 mm of the base on its own, cut in the slicer: every
+      connector sits in its window. The windows have 0.32 to 0.40 mm a side
+      and 0.8 to 0.9 mm above. The last review's idea for this piece once it
+      has served: break it on purpose, to see what the strips stand across
+      their layers on this printer and filament.
+    - Before printing the whole base, decide whether to strengthen its
+      DC-jack side first (the last paragraph of 33). Then the base alone,
+      with the fan already screwed to the heatsink (the README's Assembly,
+      step 3): the board tilts in ports first, the four holes line up, and
+      every connector sits in its window without rubbing.
+    - A plug seats fully in every port. Micro-USB and HDMI are the ones to
+      watch: micro-USB overhangs the board edge least and relies on a relief
+      pocket, and HDMI overhangs most.
+    - Before printing the shell, decide whether the rim's chamfer goes round
+      the two sides (33) and whether it gets any of the openings that were
+      left out (31). Then the shell drops on 2 to 4 mm forward and slides
+      home, the front latch catches, the rear panel lies flat against the
+      two insert ribs, and the two rear screws start without forcing. If it
+      stops about 1.5 mm short of home, the latch ribs are catching on the
+      tops of their windows. Then try the DC plug and the micro-USB plug
+      again: a screw head now stands 1.7 mm proud just above each, and both
+      plugs have to be straight ones.
+    - The fan and its screw heads clear the roof. The CAD model says 3.6 mm
+      over the frame and 1.1 mm over a 2.5 mm head.
+    - Temperature under load with the shell on, against the open bench.
+      Nothing about the airflow has been measured or simulated.
+    - Last, because it can crack the rear panel: with the shell screwed on,
+      pull each plug with a luggage scale while holding the case by its shell
+      alone, at 5 N, then 10 (about 0.5 and 1 kg), and at 20 or 30 only on a
+      base you can lose. The shell will give a little and should spring back
+      when the pull is let go: the models have its DC-jack side 0.2 to
+      0.8 mm forward at 10 N on a plug at that end, and it takes 1.5 mm to
+      unlatch. The latch should stay caught, the strips between the windows
+      should not whiten or crack, and neither insert should creep out of its
+      rib. What the plate models expect of the strips depends on what
+      printed PETG stands across its layers, and its maker has published two
+      figures: 30 ± 5 MPa in its datasheet of 2020 and 18 ± 4 MPa in the
+      later one. An even pull brings the strips to the first between 20 and
+      30 N and to the second between 13 and 16 N, and a 10 N pull on a plug
+      at the DC-jack end already puts the strip beside the jack at 10 to
+      20 MPa. The latch lets go, at 1.5 mm of slide, from about 25 N for an
+      HDMI plug with the fits as drawn and from about 20 N with a loose lap.
+      The same scale on your own cables in a bare board says what the pull
+      really is. If the strip beside the micro-USB pocket whitens first, the
+      change to try is a pilaster on its outside (X −50.4 to −47.7, Z 5.0 to
+      14.9, 2 mm proud of the panel). One of the two models has it, at 35 to
+      44 % less stress there for an even pull. It changes the rear face, a
+      micro-USB plug with an overmould wider than the pocket would no longer
+      seat, and it is not in the design. For the strip beside the DC jack,
+      which a plug at that end loads hardest, it does less: 10 to 35 % by
+      arithmetic on that model, and little or nothing if the lap is loose.
+      The change proposed for that side, and not taken, is the
+      DC-jack-side screw further inboard on a wider rib (33).
+30. **Look at the underside of an A02 around its four mounting holes.** The
+    standoffs meet the board on a 6.0 mm land and widen to 7.6 mm from 0.8 mm
+    below it, so anything taller than 0.8 mm has to be 3.8 mm or more from a
+    hole centre. Only the B01 layout was available, where nothing is within
+    3.87 mm. A photo settles it.
+31. **Decide the openings that were left out.** There is no microSD slot and
+    no opening for the camera connector or the 40-pin header; the reasons are
+    in the enclosure's README. The microSD position is measured from NVIDIA's
+    drawing of the module's underside, centre about 47 mm in from the carrier's
+    DC-jack-side edge, and assumes an A02 module matches that drawing, so
+    measure a developer module before cutting one. With the shell on there is
+    also no way to reach the J48 power jumper, the recovery pins on J40 or the
+    UART header, and there are no antenna holes for an M.2 Wi-Fi card.
+32. **Give the two front LEDs something to show.** The case has the holders
+    and nothing drives them. The 40-pin header's GPIOs go through TXB0108
+    level shifters and cannot source LED current, so each needs a transistor,
+    or a power LED goes straight on a supply pin. On the software side nothing
+    in the image knows about them yet.
+33. ~~**Revise the enclosure before printing it.**~~ *Done 1 December, in
+    CAD only; the detail is in the enclosure's README.* What the review of
+    29 November found, and what was done about each:
+    - **The shell could slide forward.** The two rear screws were in the
+      panel's top corners. They are now just above the DC jack's window and
+      the micro-USB pocket, on ribs in the shell that run from there to the
+      roof, and the front latch lets go at 1.5 mm of slide, not 1.0. Two
+      independent plate models put the joint at 7 to 12 times its old
+      stiffness; the pull at which the strips between the windows reach
+      their strength only about doubled. On the 30 MPa that the plastic's
+      maker gave in 2020 that covers a light pull and not a stiff HDMI plug;
+      on the 18 MPa of its later datasheet a light pull is marginal too. So
+      the README still says to hold the base, and the pull test in 29 has
+      numbers now. Nothing has been measured.
+    - Every window top is 0.8 to 0.9 mm above its connector and on a whole
+      0.2 mm layer: DC, HDMI and micro-USB up 0.3, 0.3 and 0.2 mm, USB 0.1,
+      Ethernet 0.4.
+    - `slash_w` is 2.0 and the inlay should drop in.
+    - The rim's front edge has a 0.4 mm chamfer.
+    - Mock-up: the module and fan blocks are where NVIDIA's hole positions
+      put them, and there is a microSD card, which turns out to be the
+      tightest fit between the shell and the board (29, first step).
+    - The seam groove starts clear of the corner, with 0.8 mm of roof left
+      beside it, and the names and parameter comments agree with the README.
+
+    More went in than the item listed, on the reviewers' advice, and each can
+    be undone:
+    - The two bosses were not moved but replaced by ribs that run to the
+      roof, which adds 4.5 cm³ to the shell.
+    - The latch ribs are 0.5 mm longer (the 1.5 mm above).
+    - The two latch windows in the base are 0.2 mm taller, so that the bridge
+      over each clears its latch rib by 0.5 mm and not 0.3.
+    - The screw counterbores are 0.4 mm deep, not 0.8. That leaves 1.6 mm of
+      plastic under the heads, which then stand 1.7 mm proud, not 1.3.
+    - The micro-USB window and its relief pocket were raised with the others,
+      by 0.2 and 0.05 mm.
+    - The inlay is cut 61 mm, not 62, and the bill of materials says so. A
+      62 mm piece still fits; it stands 0.35 mm proud.
+    - In the mock-up the heatsink block moved with the module, and the inlay
+      is drawn as a round rod.
+    - One file is new, `build/renders.sh`, which retakes the nine pictures.
+
+    The command script, the exports and the pictures were regenerated, the
+    two volumes in `build/rebuild.sh` were updated, and
+    `build/rebuild.sh --check` passes.
+
+    Three things got worse, and the README says each. A screw head now sits
+    just above the DC jack and another just above the micro-USB pocket, so a
+    right-angle plug in either can no longer point up: a right-angle barrel
+    plug is left, in practice, with the direction across the
+    HDMI/DisplayPort ports, and both plugs have to be straight ones. With
+    the screws out of the panel's top corners, nothing pulls a panel that
+    prints bowed outward back in at its top. And the strip of panel over the
+    HDMI/DisplayPort window is 2.1 mm tall, not 2.4, because that window's
+    top went up.
+
+    Three changes were modelled and left for a decision: the pilaster and the
+    card pocket described under 29, and carrying the rim chamfer round the two
+    sides, which is a matter of looks and has to be decided before the shell
+    is printed. Four more were proposed and not taken: the insert ribs' rear
+    faces 0.1 mm further forward, so that they print on a whole layer (as
+    drawn, their 0.1 mm from the panel prints as nothing or as 0.2 mm); the
+    rear vent slots 0.1 mm up onto the layer grid; the DC-jack-side screw
+    further inboard on a wider rib; and keeping the two top-corner screws as
+    well.
+
+    The reviews of the revised design (1 December) proposed more that was
+    not taken and is not in the design: the latch-window tops another layer
+    up, at Z 13.0, or a lead-in on the latch ribs' tips; a 0.3 mm chamfer on
+    the inside of the front skirt's bottom edge; the lap's step on a whole
+    layer, like the insert ribs' faces above; the screw counterbores dropped
+    or widened to 5.8 mm; the 0.3 mm slot between the front lip and each
+    latch tab filled; foot recesses of 8.8 mm; two screw-head bodies in the
+    mock-up; `build/renders.sh` pinned to the CPU renderer as
+    `build/rebuild.sh` is; and a line in the README on where to put the
+    slicer's seam and on which way the fan blows. The design file has also
+    lost its embedded thumbnail, which one save in the SolidCraft app
+    restores, and it still lists a hidden sketch that no longer exists
+    (id 100, the old light-pipe sketch); `build/rebuild.sh --check` passes
+    with it.
+
+    One question came out of the last review and is the owner's: whether to
+    print the base as drawn or to strengthen the DC-jack side first. On the
+    lower of the two strength figures in 29, a 10 N pull on an HDMI or DC
+    plug with only the shell held can already bring the strip beside the DC
+    jack into the range of that figure (10 to 20 MPa against 14 to 22).
+    Holding the base takes the panel out of the load path whichever figure
+    is right. The candidates are two of the ones above: the DC-jack-side
+    screw further inboard on a wider rib, and the pilaster, which helps the
+    micro-USB side most. Keeping the two top-corner screws as well is not a
+    third: in the one plate model that has it, it changes nothing once the
+    insert ribs bear on the panel (52 N/mm with and without), and helps
+    only if they do not (33 against 13 N/mm). Each changes a printed part
+    and none has been checked for fit.
+
 ## Game streaming (new, 30 September)
 
 20. **Moonlight (with a Sunshine host) and Steam Link.** *Moonlight measured

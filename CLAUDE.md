@@ -677,6 +677,32 @@ with no radio. The details, and how to measure again, are in
 by default, so `/proc/diskstats` looks idle whatever happens; and "Stay awake"
 is on on the bench, so the screensaver never starts by itself.
 
+## Enclosure (2026-11-29): its own repo
+
+The printed case for the developer kit's **A02** carrier is in the sibling
+repo **`../jetsontv-enclosure`**, which has its own CLAUDE.md and README. It
+was drafted here as `enclosure/` and moved out the same day, before anything
+was committed. Mechanical work is a separate project, like the carrier board
+in `../mythtv-porg`, and does not come back into this repo.
+
+**Designed and checked in CAD in SolidCraft; never printed.** A review on
+2026-11-29 found one weak point: only the two screws in the rear panel stop
+the shell sliding forward, so a plug pulled with the shell held can unlatch
+the front. The design was revised for it on 2026-12-01 (RAIL 33, closed): the
+screws moved down the panel, where two plate models put the joint at 7 to 12
+times its old stiffness, and the latch ribs were lengthened, so that it takes
+1.5 mm of slide to unlatch and not 1.0. The weak point is reduced, not
+removed: a stiff HDMI plug can still crack the strips of panel between the
+port windows, which the models expect to give before the front unlatches. On
+the lower of the two strength figures the plastic's maker has published, a
+light pull on a plug at the DC-jack end is marginal too if only the shell is
+held; holding the base avoids the load. Nothing has been measured. What is
+left is RAIL 29 to 32, starting with 29 (print it and fit a board), which has
+one decision for the owner before the base is printed: as drawn, or with its
+DC-jack side strengthened first (the end of RAIL 33). Those stay in
+`docs/open-items.md` here because the RAIL is the one list for the whole
+project.
+
 ## Forks (2026-09-27)
 
 Six projects carry commits of ours and are now **synced from forks**, not
