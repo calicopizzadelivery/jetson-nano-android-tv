@@ -175,12 +175,16 @@ the part most likely to save you weeks. The short version:
   `perform_enumeration()` and `load_modules()` and calls neither, upstream
   included, so that path had never executed on any board.
   [docs/wireless.md](docs/wireless.md) has all of it.
-  - **BCM4356** (Lenovo BCM94356Z, FRU `00JT478`) — its Bluetooth firmware is
-    the only Broadcom one in the image, so it should work, but **nobody has
-    ever put one in this board**. Untested, not recommended over the 8265.
-  - **RTL8822CE** — driver is in-tree and the cards are cheap and everywhere,
-    but it has never run since the loader was fixed, and the image ships no
-    Realtek *Bluetooth* firmware. Wi-Fi might work; Bluetooth will not.
+  - **RTL8822CE** (`10ec:c822`) — **also verified**, 5 December 2026, and the
+    cheapest card that works: Wi-Fi joined a WPA2 network on 5 GHz at
+    867 Mbit/s and downloads at about 580 Mbit/s, and Bluetooth comes up. It
+    needed two fixes of its own, in the same docs. A SHIELD remote pairs
+    over BLE, and one already bonded to the box keeps working through it.
+    One caveat against the 8265: upload tops out around 64-200 Mbit/s,
+    because the driver's transmit path is CPU-bound.
+  - **BCM4356** (Lenovo BCM94356Z, FRU `00JT478`) — its Wi-Fi and Bluetooth
+    firmware are both in the image, so it should work, but **nobody has ever
+    put one in this board**. Untested, not recommended over the other two.
 - Both the developer (microSD, P3448-0000) and production (16 GB eMMC,
   P3448-0002) modules work from the same flash package.
 - Permanently out of reach, for cryptographic rather than packaging reasons:

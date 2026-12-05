@@ -14,13 +14,14 @@ and a shortage of any single module does not block a build:
 | card | Wi-Fi | Bluetooth | state |
 | --- | --- | --- | --- |
 | **Intel 8265** (`8086:24fd`) | works | works, BLE pairs | **verified** 4 and 8 October — the reference |
+| **RTL8822CE** (`10ec:c822`) | works: 5 GHz, 867 Mbit/s link, ~580 Mbit/s down | works via `rtk_btusb`, BLE pairs | **verified** 5 December, item 3 |
 | **BCM4356** (`14e4:43ec`) | untried | firmware ships | **item 1a** — card needed |
-| **RTL8822CE** (`10ec:c822`) | driver in-tree, branch never run | needs `rtl_bt` firmware | **item 3** — card needed; firmware can be pinned first |
 
-Only the first row is an observation. The other two are inferences from what
-is in the image, and this repo has already shipped one confident wireless
-claim that was exactly backwards (RAIL 28) — so do not repeat them as fact
-until a card has actually been fitted.
+The first two rows are observations. The BCM4356 row is still an inference
+from what is in the image, and this repo has already shipped one confident
+wireless claim that was exactly backwards (RAIL 28) — so do not repeat it as
+fact until a card has actually been fitted. The RTL8822CE row was an
+inference until 5 December too, and two of its three claims turned out wrong.
 
 
 An **Intel Wireless-AC 8265** is fitted as of 4 October, and **Wi-Fi works**:
@@ -29,26 +30,33 @@ Settings lists real access points. Everything about how, and the five defects
 in NVIDIA's bring-up that had to be fixed first, is in `docs/wireless.md`.
 
 1. ~~**Wi-Fi.**~~ *Closed 4 October.* Still open underneath it:
-   - **Associate and measure.** Nothing has joined a network yet — it needs a
-     passphrase. Check 5 GHz, then throughput, then game streaming over it
-     (item 22).
-   - **A Broadcom and a Realtek card have still never been tried.** Only the
-     Intel branch of `wifi_loader.sh` has run. See items 1a and 3.
+   - ~~**Associate and measure.**~~ *Done 5 December, on the RTL8822CE:*
+     WPA2 on 5 GHz at 867 Mbit/s, `VALIDATED`, 573-584 Mbit/s down. The
+     8265 itself has still never joined a network, and game streaming over
+     Wi-Fi (item 22) is untested on either card.
+   - **A Broadcom card has still never been tried.** The Realtek branch has
+     now run (item 3); the Broadcom one has not (item 1a).
    - **Fix `lkm_loader_target.sh` properly.** It loads Cypress's stack on
      every boot keyed on the device tree, not on a card being present, and
-     `cy_cfg80211` then owns `cfg80211`'s symbols so no SoftMAC driver can
-     load. `wifi_loader.sh` unloads it again, which works but is backwards.
+     `cy_cfg80211` then owns `cfg80211`'s symbols so no driver built against
+     the kernel's cfg80211 can load, SoftMAC or not. `wifi_loader.sh` unloads
+     it again — now from two branches, Intel and Realtek, through
+     `unload_cypress_stack()` — which works but is backwards.
      The file is in `device/nvidia/foster`, which is **not one of our forks** —
      so this costs a thirteenth fork, or a way to override one file from
-     porg. Worth doing before any second card is tested.
+     porg. The same file is also why the Realtek card's Bluetooth needed the
+     loader: it only ever modprobes `btusb`.
 1a. **Verify a BCM4356 end to end.** *Card needed.* The goal across 1a and
    3 is **three wireless cards a user can buy with confidence**, so nobody is
-   forced onto one part. The Intel 8265 is card one and is proven (Wi-Fi 4
-   October, Bluetooth and BLE 8 October); this is card two.
+   forced onto one part. The Intel 8265 (Wi-Fi 4 October, Bluetooth and BLE
+   8 October) and the RTL8822CE (5 December, item 3) are proven; this is
+   card three.
 
-   **It should be the easiest of the three**, because it is the only chip
-   whose Bluetooth firmware the image already ships — `brcmfmac4356-pcie.bin`
-   and `BCM4356A3.hcd`, pulled from the SHIELD OTAs. Nothing needs adding.
+   **It should be easy**, because both its firmware files are already in
+   the image — `brcmfmac4356-pcie.bin` and `BCM4356A3.hcd`, pulled from the
+   SHIELD OTAs. The RTL8822CE's firmware was "already there" too, and it
+   still needed a loader fix, an install rule and a second driver, so treat
+   this as a prediction.
    Buy a Lenovo **BCM94356Z**, FRU `00JT478`, M.2 2230 Key A/E (`14e4:43ec`).
 
    What to check, in order:
@@ -115,32 +123,44 @@ in NVIDIA's bring-up that had to be fixed first, is in `docs/wireless.md`.
    - **Rumble over BLE.** Unproven, and `bta_hh_co` logs
      `Invalid event from internal uhid-dev: 115` repeatedly, which is likely
      the output report. See `docs/wireless.md`.
-3. **Verify an RTL8822CE end to end.** *Card needed; some of it can be
-   prepared first.* Card three, and the interesting one for cost: ~$8-12,
-   M.2 2230 Key E, and sold everywhere.
+3. ~~**Verify an RTL8822CE end to end.**~~ *Closed 5 December: Wi-Fi and
+   Bluetooth both work from a cold boot.* The second verified card, and the
+   interesting one for cost: ~$8-12, M.2 2230 Key E, sold everywhere. Joined a WPA2 network
+   on 5 GHz at 867 Mbit/s, `VALIDATED`, 573-584 Mbit/s down; Bluetooth
+   adapter `ON`, the bench SHIELD remote's October BLE bond reconnected
+   through the new radio with no re-pairing, and after being forgotten it
+   paired fresh over BLE in 2.8 s. Everything is in `docs/wireless.md`,
+   "RTL8822CE".
 
-   **Wi-Fi.** The driver is built in-tree (`rtl8822ce.ko` from
-   `kernel/nvidia/nvidia`) and our `wifi_loader.sh` fix added Realtek PCIe
-   detection (`0x10ec`) and an insmod branch for `10ec:c822`. That branch has
-   **never executed**. Note the old "RTL8822CE tested, does not work" in this
-   repo's history was the loader defects — it insmodded from a path that does
-   not exist on this build — and not the card.
+   As fitted it did nothing, for reasons this entry had mostly wrong. The
+   branch still lacked the Cypress unload (defect 4 again); the driver will
+   not probe without `/vendor/firmware/rtl8822_setting.bin`, which nothing
+   installed; and the Bluetooth half belongs to `rtk_btusb`, which `btusb`
+   deliberately leaves it to and nothing loaded. **No linux-firmware pin was
+   needed**: all three files were already unpacked by `extract` from L4T, and
+   tegra-common already had the makefile. Plus one quality fix: scans no
+   longer stall the connection for four seconds (`backop_flags_sta`).
 
-   **Bluetooth.** Its Bluetooth half is on USB. porg uses the generic
-   `btlinux` HAL, which drives whatever `btusb` brings up, and the image has
-   `btusb` and `btrtl`. What it lacks is firmware: `rtl_bt/rtl8822cu_fw.bin`
-   and `rtl8822cu_config.bin`. Realtek's own `rtk_btusb.ko` also ships and
-   would compete with `btusb` for the device, so it probably has to stay
-   unloaded.
-
-   **This half can be done now, without a card.** The firmware pins exactly
-   like the Intel blobs did: add both files to
-   `scripts/in-container/Firmware/firmware.json` with their sha256 and their
-   licence file, and `prebuilt_firmware.py` fetches them into
-   `/vendor/firmware` on every build. Doing it in advance turns the card test
-   into plug-in-and-see rather than a firmware hunt with the hardware already
-   on the bench. Note Realtek firmware has its own licence terms, which have
-   to ship beside it the way Intel's now do.
+   The changes are in two forks: `wifi_loader.sh` and `init.comms.rc` in
+   `device/nvidia/tegra-common`, one `inherit-product` in porg's `device.mk`.
+   Still open underneath it:
+   - ~~**A fresh pairing through it.**~~ *Done 5 December:* forgotten,
+     Back + Home, Pair accessory, bonded over LE in 2.8 s and driving the UI.
+     The setup wizard itself has not been run with this card; it uses the
+     same activity in no-input mode.
+   - **Upload is CPU-bound**, 64-200 Mbit/s against ~580 down: the driver's
+     transmit path pins one core. Fine for a receiver; would matter for
+     anything that sends.
+   - **Real suspend/resume is untested.** The screen went off and on; the SoC
+     never suspended.
+   - **Licence for the three files.** They are L4T files under the NVIDIA
+     Driver License Agreement, the same terms as the L4T blobs the image
+     already carries. Clause 1(d) permits redistribution with an OSI-licensed
+     OS if the binaries are unmodified and "this Agreement is provided to each
+     SOFTWARE recipient". `docs/source-release.md` does not cover that for
+     any L4T blob yet; this adds three more to the same question.
+   - **The Intel branch was refactored but not re-run.** Same four `rmmod`s,
+     now in `unload_cypress_stack()`; confirm on the next 8265 boot.
 
 4. **Bluetooth audio and controllers on real hardware.** The Audio output tile
    is verified against a virtual A2DP speaker only

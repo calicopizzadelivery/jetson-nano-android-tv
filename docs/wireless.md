@@ -1,11 +1,17 @@
 # Wi-Fi and Bluetooth on porg
 
+Status, 5 December 2026: **two cards are verified.** The Intel 8265 below, and
+a **Realtek RTL8822CE**, which joined a WPA2 network on 5 GHz at 867 Mbit/s,
+downloads at about 580 Mbit/s, and pairs a SHIELD remote over BLE — after two
+more defects were fixed. It has its own section,
+[RTL8822CE](#rtl8822ce-5-december).
+
 Status, 8 October 2026: **Wi-Fi and Bluetooth both work on an Intel
 Wireless-AC 8265**, from a cold boot, with no hand-holding, and a BLE
 controller pairs and drives the UI. Android enumerates the card, loads the
 firmware, brings up `wlan0`, and scans both bands; the picker in Settings
-lists real access points. Associating to one has not been done — it needs a
-passphrase — and nothing has been measured for throughput.
+lists real access points. The 8265 has never associated or been measured;
+the first association and the throughput figures are the RTL8822CE's, below.
 
 That took a kernel change, a firmware drop, and **five separate defects** in
 NVIDIA's wireless bring-up, every one of which had been sitting in the tree
@@ -307,13 +313,202 @@ Two loose ends from the pairing session:
   over LE and then tried to read its name over BR/EDR, which an LE-only device
   will never answer. Noise, but it makes the log look broken when it is not.
 
+## RTL8822CE (5 December)
+
+**Works, Wi-Fi and Bluetooth, from a cold boot with nothing done by hand.**
+Fitted to the developer kit on 5 December and tested the same day: four cold
+boots with the Wi-Fi fix and two with the Bluetooth one, all identical.
+
+The card is two devices. Wi-Fi is PCIe, `10ec:c822` (subsystem `10ec:c822`),
+on `01:00.0` — the M.2 slot; the Nano's own Ethernet is the other Realtek on
+the bus, `10ec:8168` at `02:00.0`. Bluetooth is USB, `0bda:c822`, "Bluetooth
+Radio", at full speed. The driver reports `CHIP_8822C_U4_2T2R`, and its efuse
+says `BT-coex, ant_num=1`: Bluetooth shares an antenna with Wi-Fi.
+
+As fitted, the card enumerated on both buses and did nothing else: no
+`wlan0`, no driver bound to `01:00.0`, nothing bound to the Bluetooth
+interfaces, and Android's Bluetooth stack restarting every ~5 s looking for an
+`hci0`. Four things, in the order they surfaced.
+
+### 1. The Realtek branch never cleared the Cypress stack
+
+Defect 4 above, again. `wifi_loader.sh`'s Realtek branch inserted
+`cfg80211.ko` and `rtl8822ce.ko` without first unloading `cy_cfg80211`, on the
+stated assumption that nothing loads a cfg80211 when no Broadcom card is
+fitted — which is exactly what `lkm_loader_target.sh` does on every board:
+
+    cfg80211: exports duplicate symbol __cfg80211_alloc_event_net_skb (owned by cy_cfg80211)
+    rtl8822ce: disagrees about version of symbol wiphy_register
+    rtl8822ce: Unknown symbol wiphy_register (err -22)
+
+The unload is now a function, `unload_cypress_stack()`, called by both the
+Intel and the Realtek branch. The Intel branch's behaviour is unchanged — the
+same four `rmmod`s, moved — but it has not been re-run on an 8265 since.
+
+### 2. The driver will not probe without a channel-plan file
+
+NVIDIA build Realtek's driver (`rtl88x2ce v5.9.0.3d_nv`) with
+`CONFIG_HEXFILE_CHANNEL_PLAN`, and with it `hal_com_config_channel_plan()`
+returns -1 if it cannot read `/vendor/firmware/rtl8822_setting.bin` — channel
+plan and power limits, 2000 bytes. The probe then fails **silently**: the
+driver's log level defaults to 0. It only shows with
+`insmod rtl8822ce.ko rtw_drv_log_level=4`:
+
+    RTW: retriveFromFile openFile path:/vendor/firmware/rtl8822_setting.bin Fail, ret:-2
+    RTW: WARN load channel plan file
+    RTW: rtw_pci_primary_adapter_init Failed!
+
+The file was already on disk. `extract` unpacks L4T's Realtek bundle into
+`vendor/nvidia/common/r32/realtek/rtl8822cu/` — the setting file plus the
+Bluetooth half's firmware — and tegra-common even has
+`vendor/r32/realtek/rtl8822ce.mk` to install all three. Nothing in the
+foster/porg chain included it, because SHIELD only ever shipped Broadcom.
+porg's `device.mk` now does. The r32 copy is the right one: it is byte for
+byte the file in the Nano's own L4T 32.7.6 rootfs (r35 and r36 differ).
+
+The Wi-Fi firmware itself is compiled into the module (`NIC FW Version:9
+SubVersion:7`), so nothing goes in `firmware.json`.
+
+No SELinux change was needed, contrary to the first guess: the driver reads
+the file from the `insmod` caller's context, `wifi_loader`, and every vendor
+domain may read `vendor_file_type`, which `vendor_firmware_wifi_file` is part
+of. The only new denials at boot are seven `search`es on tracefs `events`
+from `insmod`, when the modules register trace events. Cosmetic.
+
+### 3. Bluetooth belongs to `rtk_btusb`, which nothing loaded
+
+This kernel's `btusb` ignores the card on purpose —
+`{ USB_DEVICE(0x0bda, 0xc822), .driver_info = BTUSB_IGNORE }`, from the
+kernel's "arm64: configs: Enable RTL8822CE BT driver" — and leaves it to
+Realtek's own `rtk_btusb` (v3.1), which the image already ships. On porg,
+`lkm_loader_target.sh` only modprobes `btusb`. The Realtek branch now loads
+`rtk_btusb` as well, and it patches the controller from `rtl8822cu_fw` and
+`rtl8822cu_config` in `/vendor/firmware` — NVIDIA's names, not
+linux-firmware's `rtl_bt/*.bin`:
+
+    rtk_btusb: lmp_version is 8822, project_id is 8822, match!
+    rtk_btusb: fw_version = 0x98a42f7
+    rtk_btusb: download_data done
+    rtk_btusb: read_ver_rsp->lmp_subver = 0x42f7      (the patch, now running)
+
+Android's adapter then comes up `ON` with the card's own address. **The
+bench's SHIELD remote, bonded over BLE to the Intel card in October,
+reconnected through the Realtek radio with no re-pairing** — HID over GATT,
+NVIDIA's `hid-jarvis-remote` bound on the new controller's address, and its
+D-pad drives the UI:
+
+    Jarvis 0005: 0955:7217.0003: input,hidraw2: BLUETOOTH HID v1.11 Gamepad
+        [NVIDIA SHIELD Remote] on 6c:d5:52:xx:xx:xx
+
+An LE bond survives a card swap because the keys belong to the host, not the
+radio: Android keeps its identity key in `/data` and resolves to the same
+host whatever controller is fitted.
+
+**A fresh pairing works too.** The remote was forgotten in Settings, put in
+pairing mode (Back + Home until the light flashes), and paired from Pair
+accessory — the same `AddAccessoryActivity` the setup wizard uses, launched
+from Settings rather than the wizard:
+
+    15:58:46.8  AddAccessoryActivity: Starting pairing
+    15:58:51.8  createBond                          (the activity's own 5 s wait)
+    15:58:51.8  BOND_NONE => BOND_BONDING           (LE)
+    15:58:54.7  BOND_BONDING => BOND_BONDED         (2.8 s of SMP on the Realtek)
+    15:58:55.3  HID host connected, BT_TRANSPORT_LE, bredr_acl:false
+    15:58:56.1  Jarvis 0005: 0955:7217.0004 ... [NVIDIA SHIELD Remote]
+
+The remote's D-pad drove the UI straight afterwards. Discovery also lists a
+second NVIDIA device advertising as "SHIELD" (OUI `00:04:4B`); the remote is
+the one named "NVIDIA SHIELD Remote".
+
+### 4. Every scan stalled the connection for four seconds
+
+Not a bring-up defect, but the one that would show on a TV. While
+associated, the driver leaves its channel for the **whole** scan — 3.6 to
+3.9 s here — announcing power save so the AP buffers meanwhile. Nothing is
+lost and nothing moves. Realtek's station default has back-to-channel
+switched off: `/*SS_BACKOP_EN|*/` in `init_mlme_ext_priv()`, while AP mode has
+it on. Measured with pings to a wired host every 100 ms across one scan:
+
+| | stock (`0x30`) | back-op (`0x31`) |
+| --- | --- | --- |
+| worst reply | 3826 ms | 365 ms |
+| replies over 500 ms | 35 of 120 | 0 of 140 |
+
+The setting is exposed at runtime as
+`/proc/net/rtl88x2ce/wlan0/backop_flags_sta`, survives Wi-Fi off/on, and is
+now written by `init.comms.rc` once the loader finishes — init, because it may
+write `proc_net` and `wifi_loader` may not. The residual ~300 ms gaps are the
+driver's `scan_cnt_max` of 3 channels per excursion at 100 ms each.
+
+TvSettings scans every 10 s while its Wi-Fi page is open, so without this
+the network list itself made the connection unusable.
+
+### Verifying it
+
+    $ adb logcat -d -s wifiloader
+    wifiloader: WiFi PCIE VendorID: 0x10ec, DeviceID: 0xc822
+    wifiloader: unload brcmfmac (Cypress stack, no Broadcom card)
+    ... brcmutil, cy_cfg80211, compat ...
+    wifiloader: load cfg80211 module
+    wifiloader: load rtl8822ce module
+    wifiloader: load rtk_btusb module
+
+    $ adb shell cat /proc/net/rtl88x2ce/wlan0/backop_flags_sta
+    0x31
+
+### What was measured
+
+Against the bench's 802.11ac router, WPA2-PSK, 5 GHz channel 48:
+
+| | |
+| --- | --- |
+| PCIe | Gen1 x1 (the card's maximum), ASPM L0s+L1, MSI |
+| PHY | 2x2, HT40 on both bands, VHT80 with short GI on 5 GHz |
+| scan | 47 networks: 2.4 GHz channels 1-11, 5 GHz 36-161 including DFS; WPA2, WPA2/WPA3 and MFPC flags parsed |
+| link | -41 dBm, TX 867 Mbit/s, reported as 11ac |
+| network | DHCP, DNS, and Android's own probes: `VALIDATED` |
+| latency, idle | 3.2 ms mean, 5.5 ms worst over 100 pings, power save on |
+| download | 573 and 584 Mbit/s, TCP |
+| upload | 64 to 200 Mbit/s, TCP — see below |
+| Wi-Fi off/on | rejoins by itself |
+| cold boot | rejoins by itself within 6 s of Ethernet going away |
+| screen off/on | still scanning and still associated; the SoC never suspended, so real suspend/resume is untested |
+
+**Upload is CPU-bound in the driver.** During an upload one core sits at
+100 % system time while the other three idle; the transmit path runs in the
+sender's context and copies every frame, with no offloads. Neither power
+save, a larger TCP send buffer, nor the TCP small-queue limit moved it, and
+latency under load stayed at 3-8 ms, so it is not window-limited. Download is
+spread across softirq and reaches three times the rate. For a box that
+mostly receives streams this is the right way round, but it is a ceiling.
+
+### Things that mislead with this card
+
+- **Hand-loading the driver after boot tells you nothing about Android.**
+  wificond resolves nl80211's family and multicast groups at boot, from
+  whichever cfg80211 is loaded then — here `cy_cfg80211`. Swap in the
+  kernel's by hand and wificond never hears "scan finished" again: it logs
+  `Scan already started`, Android lists nothing, and `iw` scans fine. The
+  mechanism behind the 8265 trap above.
+- **`cmd wifi start-scan` from a shell can be throttled and not scan at
+  all**, and the driver logs nothing at its default level. Prove a scan
+  happened with `iw event -t`.
+- **Android TV keeps Wi-Fi idle while Ethernet is connected**, saved network
+  or not. Take `eth0` down — over USB adb that is safe — and it joins.
+- **Cosmetic, from the driver:** `iw` reports `txpower -100.00 dBm`, Android
+  reports the RX link speed as -1, and `iw station dump` is empty. The
+  Broadcom HAL's vendor commands fail with `result = -3` against this driver;
+  tegra-common pairs `rtl8822ce` with the Broadcom userspace deliberately
+  ("rtl8822ce driver works with bcm userspace") and nothing above depended on
+  them. Settings shows the factory MAC as the device's address.
+
 ## Other cards
 
 | card | Wi-Fi | Bluetooth |
 | --- | --- | --- |
-| Intel 8265 (`8086:24fd`) | works | works, adapter ON |
-| BCM94356Z (`14e4:43ec`) | firmware in image, untested | only chip whose BT firmware ships |
-| RTL8822CE (`10ec:c822`) | driver and loader branch in tree, untested | needs `rtl_bt/rtl8822cu_*` firmware |
+| Intel 8265 (`8086:24fd`) | works | works, BLE pairs |
+| RTL8822CE (`10ec:c822`) | works, 5 GHz associated and measured | works via `rtk_btusb`, BLE pairs |
+| BCM94356Z (`14e4:43ec`) | firmware in image, untested | firmware in image, untested |
 
 The Intel branch matches on **vendor**, not device: one driver covers the
 family, and the 8265 alone answers to several ids. Any Wireless-AC card

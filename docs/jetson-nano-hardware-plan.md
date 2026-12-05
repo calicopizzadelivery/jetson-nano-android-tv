@@ -17,10 +17,14 @@
 > defects in NVIDIA's wireless bring-up were fixed, the first being that
 > `wifi_loader.sh` calls neither of the two functions that do the work.
 >
-> The BCM4356 is still the only part whose Bluetooth firmware ships, so it
-> *should* work, but **no Broadcom card has ever been fitted to this board**.
-> It is untested, not proven. The RTL8822CE's "tested, does not work" below
-> was the loader defects rather than the card, and it has not been retried.
+> The **RTL8822CE works too**, Wi-Fi and Bluetooth, as of 5 December 2026.
+> Its "tested, does not work" below is what a stock build does with it: the
+> loader never cleared the Cypress stack, the driver will not probe without a
+> channel-plan file nothing installed, and its Bluetooth half needs a driver
+> nothing loaded. wireless.md has the detail.
+>
+> The BCM4356 *should* work — its firmware ships — but **no Broadcom card
+> has ever been fitted to this board**. It is untested, not proven.
 
 ## Bluetooth — buy a BCM4356 card *(September 2026 research; see above)*
 

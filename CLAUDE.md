@@ -68,6 +68,27 @@ Verified on the host 2026-09-10 (first session with an actual shell).
   settle *before* powering the Jetson, because the Jetson decides whether a
   display exists at boot: **the dongle must be powered and a capture stream
   open first**, or it comes up believing no monitor is attached.
+- **The MS2109 cannot take 4K, and Android picks 4K by default.** Its EDID
+  offers 3840x2160@60, Android drives it as YUV420, and the dongle drops off
+  thebe's USB within seconds ("Cannot enable. Maybe the USB cable is bad?").
+  The box is pinned to 1080p60 with the three global settings
+  `user_preferred_resolution_width` 1920, `user_preferred_resolution_height`
+  1080 and `user_preferred_refresh_rate` 60.000004, which DisplayManager reads
+  at boot only (set 2026-12-05; `cmd display clear-user-preferred-display-mode`
+  undoes it). The serial shell cannot use `cmd display set-user-preferred-...`:
+  it sets the mode in memory and throws persisting it. Even at 1080p the
+  dongle sometimes drops when the display goes off and on; cycle relay
+  channel 5, reopen the stream, then send `KEYCODE_WAKEUP`, because the
+  Jetson leaves its display off after a hotplug. On 2026-12-05
+  `hdmi-preview.sh`, which leaves the frame rate unset, died at stream start
+  three times, while a headless pipeline with `framerate=30/1` in the caps
+  (as `hdmi.py --direct` uses) never did; the rate is the likely difference,
+  not a proven one.
+- **adb forgets "Always allow" after seven days unused.** Android's default
+  `adb_allowed_connection_time` expires a key that has not connected for a
+  week, so a bench left alone comes back `unauthorized`, with the prompt
+  waiting on the TV (on 2026-12-05 it had been 48 days). Check the
+  fingerprint against `adb pubkey` of thebe's key, then Up once and Enter.
 - **Hazard while no disk is mounted:** `docker compose up` creates missing
   bind-mount sources as root-owned empty dirs on the root filesystem.
   `jetson-build`'s preflight refuses to start if the `.env` dirs are missing,
@@ -107,13 +128,23 @@ the two things that mislead while debugging it. The shortest version:
 calls neither, upstream included, so that path had never executed on any
 board — which is why four more defects were hiding behind it.
 
-**Bluetooth is still only proven on paper, and only for BCM4356.** The tree
-ships `BCM4356A3.hcd` and `BCM4350C0.hcd` and nothing else, so a **BCM94356Z**
-(Lenovo FRU 00JT478, M.2 2230 Key E) remains the card most likely to pair a
-remote without further work. The 8265's Bluetooth half brings up `hci0` and
-loads `ibt-12-16` firmware, but the HAL is denied an `AF_BLUETOOTH` socket;
-that is RAIL 1b and is probably a small sepolicy fix. RTL8822CE's "tested,
-does not work" was the `wifi_loader.sh` defects, not the card.
+**A Realtek RTL8822CE works too, Wi-Fi and Bluetooth, as of 2026-12-05.** It
+joined a WPA2 network on 5 GHz at 867 Mbit/s and downloads at ~580 Mbit/s;
+upload is CPU-bound in the driver at 64-200. Two fixes, in
+`docs/wireless.md` "RTL8822CE": the loader's Realtek branch now clears the
+Cypress stack, and porg's `device.mk` installs L4T's
+`rtl8822_setting.bin` — **without it NVIDIA's build of the driver fails to
+probe silently** (raise `rtw_drv_log_level=4` to see why). Its Bluetooth is
+**`rtk_btusb`'s, not `btusb`'s**: the kernel marks `0bda:c822`
+`BTUSB_IGNORE` on purpose. And `init.comms.rc` sets
+`/proc/net/rtl88x2ce/wlan0/backop_flags_sta` to `0x31`, or every scan stalls
+the connection for ~4 s.
+
+**Bluetooth works on both verified cards.** The 8265 since 2026-10-04, after
+one sepolicy line (RAIL 1b), with BLE pairing from 10-08; the RTL8822CE since
+2026-12-05, where the SHIELD remote's existing LE bond reconnected through the
+new radio with no re-pairing (LE keys belong to the host, in `/data`), and a
+fresh BLE pairing from Pair accessory took 2.8 s. BCM4356 is untried.
 
 **Hard blockers, do not waste time on these:**
 - HDCP is not implemented in NVIDIA's Tegra Linux driver and never will be.
@@ -606,13 +637,12 @@ supersedes this paragraph: the two functions it fixes are never called in the
 first place, and three more defects were hiding behind that. Wi-Fi is working
 on an Intel 8265 as of 2026-10-04.
 
-**RTL8822CE is still the card to buy for quantity** — the driver is in-tree,
-the cards are ~$8-12 and ubiquitous, M.2 2230 Key E — but its branch has
-still never run, and **for Bluetooth it is not ready**: the image has no
-Realtek Bluetooth firmware (RAIL 3). SHIELD remotes are already supported in
-the image (key layouts and NVIDIA's `hid-jarvis-remote` driver, RAIL 2), and
-BCM4356 remains the only chip whose Bluetooth firmware ships, so a BCM94356Z
-is the fastest route to a paired remote (RAIL 1a).
+**RTL8822CE is verified as of 2026-12-05** and is the cheap card (~$8-12,
+ubiquitous, M.2 2230 Key E); the earlier "its branch has never run, and for
+Bluetooth it is not ready" was true until then, and two of its reasons were
+wrong — the firmware was already extracted from L4T, and `rtk_btusb` is the
+intended driver, not a competitor. See `docs/wireless.md`. SHIELD remotes are
+supported in the image (key layouts and NVIDIA's `hid-jarvis-remote`, RAIL 2).
 
 Remaining:
 
