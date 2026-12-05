@@ -757,7 +757,9 @@ this list because it is the one list for the whole project.
     DC-jack-side edge, and assumes an A02 module matches that drawing, so
     measure a developer module before cutting one. With the shell on there is
     also no way to reach the J48 power jumper, the recovery pins on J40 or the
-    UART header, and there are no antenna holes for an M.2 Wi-Fi card.
+    UART header, and there are no antenna holes for an M.2 Wi-Fi card. Since
+    5 December its two antennas have seats inside instead, under the roof,
+    for stick-on antennas of up to 40 × 10 mm; no antenna has been fitted.
 32. **Give the two front LEDs something to show.** The case has the holders
     and nothing drives them. The 40-pin header's GPIOs go through TXB0108
     level shifters and cannot source LED current, so each needs a transistor,
