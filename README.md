@@ -175,13 +175,14 @@ the part most likely to save you weeks. The short version:
   `perform_enumeration()` and `load_modules()` and calls neither, upstream
   included, so that path had never executed on any board.
   [docs/wireless.md](docs/wireless.md) has all of it.
-  - **RTL8822CE** (`10ec:c822`) — **also verified**, 5 December 2026, and the
-    cheapest card that works: Wi-Fi joined a WPA2 network on 5 GHz at
-    867 Mbit/s and downloads at about 580 Mbit/s, and Bluetooth comes up. It
-    needed two fixes of its own, in the same docs. A SHIELD remote pairs
-    over BLE, and one already bonded to the box keeps working through it.
-    One caveat against the 8265: upload tops out around 64-200 Mbit/s,
-    because the driver's transmit path is CPU-bound.
+  - **RTL8822CE** (`10ec:c822`) — **also verified**, 5 December 2026, in two
+    different modules (Realtek's and AzureWave's), and the cheapest card
+    that works: Wi-Fi joins a WPA2 network on 5 GHz at 867 Mbit/s and
+    downloads at about 510-580 Mbit/s, and Bluetooth comes up. It needed
+    three fixes of its own, in the same docs. A SHIELD remote pairs over
+    BLE, and one already bonded to the box keeps working through it. One
+    caveat against the 8265: upload tops out around 64-200 Mbit/s, because
+    the driver's transmit path is CPU-bound.
   - **BCM4356** (Lenovo BCM94356Z, FRU `00JT478`) — its Wi-Fi and Bluetooth
     firmware are both in the image, so it should work, but **nobody has ever
     put one in this board**. Untested, not recommended over the other two.

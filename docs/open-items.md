@@ -14,7 +14,7 @@ and a shortage of any single module does not block a build:
 | card | Wi-Fi | Bluetooth | state |
 | --- | --- | --- | --- |
 | **Intel 8265** (`8086:24fd`) | works | works, BLE pairs | **verified** 4 and 8 October — the reference |
-| **RTL8822CE** (`10ec:c822`) | works: 5 GHz, 867 Mbit/s link, ~580 Mbit/s down | works via `rtk_btusb`, BLE pairs | **verified** 5 December, item 3 |
+| **RTL8822CE** (`10ec:c822`) | works: 5 GHz, 867 Mbit/s link, ~510-580 Mbit/s down | works via `rtk_btusb`, BLE pairs | **verified** 5 December in two modules (Realtek, AzureWave), item 3 |
 | **BCM4356** (`14e4:43ec`) | untried | firmware ships | **item 1a** — card needed |
 
 The first two rows are observations. The BCM4356 row is still an inference
@@ -129,8 +129,10 @@ in NVIDIA's bring-up that had to be fixed first, is in `docs/wireless.md`.
    on 5 GHz at 867 Mbit/s, `VALIDATED`, 573-584 Mbit/s down; Bluetooth
    adapter `ON`, the bench SHIELD remote's October BLE bond reconnected
    through the new radio with no re-pairing, and after being forgotten it
-   paired fresh over BLE in 2.8 s. Everything is in `docs/wireless.md`,
-   "RTL8822CE".
+   paired fresh over BLE in 2.8 s. A second module, AzureWave's
+   (`1a3b:3751`, Bluetooth `13d3:3549`), came up on its first boot with the
+   fixes in place and measured within a few per cent. Everything is in
+   `docs/wireless.md`, "RTL8822CE".
 
    As fitted it did nothing, for reasons this entry had mostly wrong. The
    branch still lacked the Cypress unload (defect 4 again); the driver will
@@ -138,8 +140,12 @@ in NVIDIA's bring-up that had to be fixed first, is in `docs/wireless.md`.
    installed; and the Bluetooth half belongs to `rtk_btusb`, which `btusb`
    deliberately leaves it to and nothing loaded. **No linux-firmware pin was
    needed**: all three files were already unpacked by `extract` from L4T, and
-   tegra-common already had the makefile. Plus one quality fix: scans no
-   longer stall the connection for four seconds (`backop_flags_sta`).
+   tegra-common already had the makefile. Two more fixes after that: scans no
+   longer stall the connection for four seconds (`backop_flags_sta`), and
+   **turning Wi-Fi off and on no longer kills transmit** — the driver's
+   inactive power save left the card reading unmapped buffers (an SMMU
+   fault), so the loader now passes `rtw_ips_mode=0`. That one was found on
+   the second module; the first was only ever checked for "connected".
 
    The changes are in two forks: `wifi_loader.sh` and `init.comms.rc` in
    `device/nvidia/tegra-common`, one `inherit-product` in porg's `device.mk`.

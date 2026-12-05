@@ -135,10 +135,15 @@ upload is CPU-bound in the driver at 64-200. Two fixes, in
 Cypress stack, and porg's `device.mk` installs L4T's
 `rtl8822_setting.bin` — **without it NVIDIA's build of the driver fails to
 probe silently** (raise `rtw_drv_log_level=4` to see why). Its Bluetooth is
-**`rtk_btusb`'s, not `btusb`'s**: the kernel marks `0bda:c822`
-`BTUSB_IGNORE` on purpose. And `init.comms.rc` sets
+**`rtk_btusb`'s, not `btusb`'s**: the kernel marks `0bda:c822` (and
+AzureWave's `13d3:3549`) `BTUSB_IGNORE` on purpose. `init.comms.rc` sets
 `/proc/net/rtl88x2ce/wlan0/backop_flags_sta` to `0x31`, or every scan stalls
-the connection for ~4 s.
+the connection for ~4 s. And the loader passes **`rtw_ips_mode=0`**: with the
+driver's inactive power save on, turning Wi-Fi off and on leaves the card
+associated but transmitting nothing — an SMMU fault on its PCIe reads
+(`csr_afir: EMEM decode error`) and `REG_TXDMA_STATUS` stuck at `0xcc00`.
+"Wifi is connected" is not a test; ping the gateway for a minute. Verified
+in two modules, Realtek's and AzureWave's.
 
 **Bluetooth works on both verified cards.** The 8265 since 2026-10-04, after
 one sepolicy line (RAIL 1b), with BLE pairing from 10-08; the RTL8822CE since

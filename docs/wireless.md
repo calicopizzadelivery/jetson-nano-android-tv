@@ -1,10 +1,11 @@
 # Wi-Fi and Bluetooth on porg
 
-Status, 5 December 2026: **two cards are verified.** The Intel 8265 below, and
-a **Realtek RTL8822CE**, which joined a WPA2 network on 5 GHz at 867 Mbit/s,
-downloads at about 580 Mbit/s, and pairs a SHIELD remote over BLE — after two
-more defects were fixed. It has its own section,
-[RTL8822CE](#rtl8822ce-5-december).
+Status, 5 December 2026: **two chips are verified.** The Intel 8265 below, and
+the **Realtek RTL8822CE** — in two different modules, Realtek's own and
+AzureWave's — which joins a WPA2 network on 5 GHz at 867 Mbit/s, downloads at
+about 510-580 Mbit/s, survives Wi-Fi being turned off and on, and pairs a
+SHIELD remote over BLE, after three more defects were fixed. It has its own
+section, [RTL8822CE](#rtl8822ce-5-december).
 
 Status, 8 October 2026: **Wi-Fi and Bluetooth both work on an Intel
 Wireless-AC 8265**, from a cold boot, with no hand-holding, and a BLE
@@ -325,10 +326,18 @@ the bus, `10ec:8168` at `02:00.0`. Bluetooth is USB, `0bda:c822`, "Bluetooth
 Radio", at full speed. The driver reports `CHIP_8822C_U4_2T2R`, and its efuse
 says `BT-coex, ant_num=1`: Bluetooth shares an antenna with Wi-Fi.
 
-As fitted, the card enumerated on both buses and did nothing else: no
+**A second module, AzureWave's, was fitted the same afternoon** — the same
+chip behind different IDs: Wi-Fi `10ec:c822` with subsystem `1a3b:3751`,
+Bluetooth `13d3:3549` (the other entry in `btusb`'s ignore list, see 3). With
+the fixes below already in place it came up on its first boot with nothing
+done by hand, Bluetooth included, and joined the saved network on its own. It
+is also the card that exposed fix 5. Its numbers are within a few per cent of
+the first module's: -40 dBm, TX 867 Mbit/s, 512-575 Mbit/s down, 72-120 up.
+
+As fitted, the first card enumerated on both buses and did nothing else: no
 `wlan0`, no driver bound to `01:00.0`, nothing bound to the Bluetooth
 interfaces, and Android's Bluetooth stack restarting every ~5 s looking for an
-`hci0`. Four things, in the order they surfaced.
+`hci0`. Five things, in the order they surfaced.
 
 ### 1. The Realtek branch never cleared the Cypress stack
 
@@ -443,6 +452,41 @@ driver's `scan_cnt_max` of 3 channels per excursion at 100 ms each.
 TvSettings scans every 10 s while its Wi-Fi page is open, so without this
 the network list itself made the connection unusable.
 
+### 5. Turning Wi-Fi off and on stopped it transmitting
+
+Found on the AzureWave module, and almost certainly true of the first one: the
+off/on check there looked only at "Wifi is connected", never at traffic.
+After Wi-Fi is turned off and on in Settings the card associates and completes
+the key handshake (`PTK=CCMP GTK=CCMP`), and then nothing it sends arrives.
+DHCP stalls or the gateway's ARP entry dies (`NUD_FAILED`, `LOST_PROVISIONING`),
+Android drops the link and tries again, Settings says "No Internet", and it
+never recovered in the minutes it was watched. Two seconds after the new
+association the memory controller logs an IOMMU fault on a PCIe read:
+
+    mc-err: (0) csr_afir: EMEM decode error on PDE or PTE entry
+    mc-err:   status = 0x6000000e; addr = 0xffd4e000
+    mc-err:   secure: no, access-type: read, SMMU fault: nr-nw-s
+    RTW: xmit_status_check REG_TXDMA_STATUS:0x0000cc00      (every 2 s from then on)
+
+The card is fetching transmit buffers whose mappings are gone. The trigger is
+the driver's inactive power save (IPS): three seconds after the interface
+goes down it powers the chip off through `rtw_ips_dev_unload`, which resets
+only the hardware's ring pointers (`InitMAC_TXBD_8822CE`), and when that
+happens after the rings have carried traffic the two sides disagree on power-up.
+IPS cycles before any association were harmless; the first one after one was
+not. Realtek's own `hal_init` names the class of bug — "For FW IPS, only HW
+Ring is resetted. It cause Tx DMA errors." — on a different path. On a PC
+without an IOMMU this would read stale memory silently; on Tegra the SMMU
+stops it.
+
+The fix is to load the driver with `rtw_ips_mode=0`, which `wifi_loader.sh`
+now does. With it, three off/on cycles in a row each had an address within
+5 s and lost no packets at 20, 35, 50 and 65 s, with no SMMU fault and no TX
+DMA error logged; with it off, one cycle broke the link on both attempts. IPS
+only saves power while Wi-Fi is off or idle, which is nothing on a
+mains-powered box. Scanning, validation, Bluetooth and download (575 Mbit/s)
+were unchanged.
+
 ### Verifying it
 
     $ adb logcat -d -s wifiloader
@@ -450,8 +494,11 @@ the network list itself made the connection unusable.
     wifiloader: unload brcmfmac (Cypress stack, no Broadcom card)
     ... brcmutil, cy_cfg80211, compat ...
     wifiloader: load cfg80211 module
-    wifiloader: load rtl8822ce module
+    wifiloader: load rtl8822ce module rtw_ips_mode=0
     wifiloader: load rtk_btusb module
+
+    $ adb shell cat /sys/module/rtl8822ce/parameters/rtw_ips_mode
+    0
 
     $ adb shell cat /proc/net/rtl88x2ce/wlan0/backop_flags_sta
     0x31
@@ -470,7 +517,7 @@ Against the bench's 802.11ac router, WPA2-PSK, 5 GHz channel 48:
 | latency, idle | 3.2 ms mean, 5.5 ms worst over 100 pings, power save on |
 | download | 573 and 584 Mbit/s, TCP |
 | upload | 64 to 200 Mbit/s, TCP — see below |
-| Wi-Fi off/on | rejoins by itself |
+| Wi-Fi off/on | rejoins and passes traffic, three cycles in a row — with fix 5; without it, it rejoins and transmits nothing |
 | cold boot | rejoins by itself within 6 s of Ethernet going away |
 | screen off/on | still scanning and still associated; the SoC never suspended, so real suspend/resume is untested |
 
@@ -484,6 +531,10 @@ mostly receives streams this is the right way round, but it is a ceiling.
 
 ### Things that mislead with this card
 
+- **"Wifi is connected" proves nothing about traffic.** Association and keys
+  succeed while transmit is dead (fix 5). After any change to the link, ping
+  the gateway, and keep pinging for a minute: the failure took up to 40 s to
+  show as a lost neighbour.
 - **Hand-loading the driver after boot tells you nothing about Android.**
   wificond resolves nl80211's family and multicast groups at boot, from
   whichever cfg80211 is loaded then — here `cy_cfg80211`. Swap in the
@@ -507,7 +558,7 @@ mostly receives streams this is the right way round, but it is a ceiling.
 | card | Wi-Fi | Bluetooth |
 | --- | --- | --- |
 | Intel 8265 (`8086:24fd`) | works | works, BLE pairs |
-| RTL8822CE (`10ec:c822`) | works, 5 GHz associated and measured | works via `rtk_btusb`, BLE pairs |
+| RTL8822CE (`10ec:c822`), Realtek and AzureWave modules | works, 5 GHz associated and measured | works via `rtk_btusb`, BLE pairs |
 | BCM94356Z (`14e4:43ec`) | firmware in image, untested | firmware in image, untested |
 
 The Intel branch matches on **vendor**, not device: one driver covers the
