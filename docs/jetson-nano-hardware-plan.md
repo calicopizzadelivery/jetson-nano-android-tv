@@ -28,8 +28,9 @@
 > the kernel, newer firmware than this kernel asked for, and Android's
 > Bluetooth vendor features off for this card. wireless.md, "Killer 1535".
 >
-> The BCM4356 *should* work — its firmware ships — but **no Broadcom card
-> has ever been fitted to this board**. It is untested, not proven.
+> The BCM4356's Wi-Fi *should* work — its firmware ships — but its Bluetooth
+> patch does not, and cannot (open-items 1a), and **no Broadcom card has ever
+> been fitted to this board**. It is untested, not proven.
 
 ## Bluetooth — buy a BCM4356 card *(September 2026 research; see above)*
 

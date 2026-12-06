@@ -53,14 +53,37 @@ in NVIDIA's bring-up that had to be fixed first, is in `docs/wireless.md`.
    nobody is forced onto one part. The Intel 8265 (Wi-Fi 4 October, Bluetooth
    and BLE 8 October), the RTL8822CE (5 December, item 3) and the Killer 1535
    (5 December, item 34) are proven, so this would be card four: still worth
-   doing, because its firmware ships in every image already.
+   doing, because its Wi-Fi firmware ships in every image already.
 
-   **It should be easy**, because both its firmware files are already in
-   the image — `brcmfmac4356-pcie.bin` and `BCM4356A3.hcd`, pulled from the
-   SHIELD OTAs. The RTL8822CE's firmware was "already there" too, and it
-   still needed a loader fix, an install rule and a second driver, so treat
-   this as a prediction.
-   Buy a Lenovo **BCM94356Z**, FRU `00JT478`, M.2 2230 Key A/E (`14e4:43ec`).
+   **Its Wi-Fi should be easy**, because that firmware is already in the
+   image: `brcmfmac4356-pcie.bin`, pulled from the SHIELD OTAs. The
+   RTL8822CE's firmware was "already there" too, and it still needed a
+   loader fix, an install rule and a second driver, so treat this as a
+   prediction.
+
+   **Its Bluetooth is not covered by the SHIELD's file** (found 5 December,
+   before a card was bought). On an M.2 card the Bluetooth half is a USB
+   device, which btusb hands to btbcm, and this 4.9 kernel asks for
+   `brcm/BCM4354A2-<vid>-<pid>.hcd`: `BCM4354A2` is its name for the chip
+   (`btbcm.c`, subversion `0x230f`), which upstream renamed `BCM4356A2` in
+   bf0ddd104167 (Linux 5.8). The image's `BCM4356A3.hcd` is for the SHIELD's
+   own controller, on a UART (`/dev/ttyTHS3` in `vnd_foster.txt`), and is
+   named for another revision; nothing asks for it. Broadcom's patch for the
+   Lenovo card exists, from its Windows driver, as `BCM4356A2-0a5c-640e.hcd`
+   in winterheart/broadcom-bt-firmware, but its licence allows personal use
+   only and no redistribution: fine on a bench box under the name above, not
+   in a published image. Without it btbcm logs "BCM: Patch ... not found" and
+   the controller runs its ROM firmware, which is what a published image
+   would get. Nobody has reported how well that works.
+
+   Buy a Lenovo **BCM94356Z**, FRU `00JT478` (Lite-On WCBN807B) or `00JT479`
+   (Foxconn); Lenovo's T460p FRU list gives both as "Wireless,CMB,...,4356".
+   M.2 2230 Key A/E, Wi-Fi `14e4:43ec`, and the Lite-On has MHF4 antenna
+   sockets like the 8265. Its Bluetooth is most likely `0a5c:640e`, which
+   Broadcom's driver calls "Lenovo 4356 NGFF combo"; check it on arrival,
+   because the patch's file name depends on it. AzureWave's AW-CB210NF is a
+   BCM4356 too, but its Bluetooth ID varies by build (`13d3:3488`, `3473`,
+   `3492`, or ASUS's `0b05:181d`).
 
    What to check, in order:
    - `perform_enumeration` reports `0x14e4` and the Broadcom branch of
@@ -70,12 +93,14 @@ in NVIDIA's bring-up that had to be fixed first, is in `docs/wireless.md`.
      `lkm_loader_target.sh` note under item 1.
    - Wi-Fi associates and passes traffic; compare 5 GHz throughput with the
      8265, which is the reference.
-   - Bluetooth comes up, and a SHIELD remote pairs over BLE. This is where
-     it should beat the 8265's history rather than merely match it.
+   - Bluetooth comes up and a SHIELD remote pairs over BLE, first on the ROM
+     firmware, which is what a published image would ship, then with the
+     patch pushed by hand.
 
    **Caveat worth stating before anyone buys one on this entry's say-so:** the
    claim that it works is an inference from "its firmware is present", not an
-   observation. No Broadcom card has ever been in this board.
+   observation, and that premise now holds for Wi-Fi only. No Broadcom card
+   has ever been in this board.
 
 1b. ~~**Bluetooth on the Intel 8265.**~~ *Closed 4 October.* The adapter
    reaches ON at boot. One sepolicy line: AOSP grants the HAL

@@ -190,9 +190,11 @@ the part most likely to save you weeks. The short version:
     for, and Android's Bluetooth vendor features turned off for this card,
     because its controller answers one of them with a malformed reply.
     Upload is about 60 Mbit/s per stream.
-  - **BCM4356** (Lenovo BCM94356Z, FRU `00JT478`) — its Wi-Fi and Bluetooth
-    firmware are both in the image, so it should work, but **nobody has ever
-    put one in this board**. Untested, not recommended over the other three.
+  - **BCM4356** (Lenovo BCM94356Z, FRU `00JT478`) — its Wi-Fi firmware is in
+    the image, so Wi-Fi should work. Its Bluetooth patch is not, and
+    Broadcom's licence does not allow shipping it, so Bluetooth would run on
+    the chip's own ROM firmware. **Nobody has ever put one in this board.**
+    Untested, not recommended over the other three.
 - Both the developer (microSD, P3448-0000) and production (16 GB eMMC,
   P3448-0002) modules work from the same flash package.
 - Permanently out of reach, for cryptographic rather than packaging reasons:
