@@ -50,6 +50,32 @@ and each run overwrites the last one's output. `shares.csv` is broad (about
 300 projects): it marks anything linked with copyleft code. To see which
 projects are copyleft themselves, read `license_kinds` in the same files.
 
+## Wireless firmware
+
+The firmware pinned in `scripts/in-container/Firmware/firmware.json` ships
+with its licence and notice files beside it in `/vendor/firmware`. Three
+things to know before an image is distributed:
+
+- **Do not ship Qualcomm's `firmware-4.bin` (QCA6174, ath10k) again.** Its
+  notice, `notice_ath10k_firmware-4.txt`, lists two files under the eCos
+  licence, `cmnos_printf.c` and `cmnos_sscanf.c`: GPL-2.0 or later with an
+  exception that keeps the rest of the firmware out of the GPL, but whose
+  text still says the source code for those files must be made available
+  under section 3 of the GPL, and nothing in this repo or in linux-firmware
+  provides it. The image ships `firmware-6.bin` instead, whose notice has no
+  eCos entries and whose GPL entries are all dual-licensed with BSD chosen.
+  It replaced `firmware-4.bin` for a technical reason too (PMF;
+  `docs/wireless.md`, "Killer 1535"), before any image was published.
+- **The other notices are attribution terms** — BSD, ISC and MIT style in the
+  ath10k and qca notice files, Intel's and Qualcomm's own licences — and are
+  met by shipping the files beside the blobs, which the build does.
+- **The licence screen misattributes all copied firmware.** Everything
+  installed by `PRODUCT_COPY_FILES` — the Intel and Qualcomm pins as well as
+  NVIDIA's blobs — is listed in `/vendor/etc/NOTICE.xml.gz` under the
+  platform's Apache-2.0 text, because copy rules carry no licence metadata.
+  The real licence files are on the device, but Settings > Device
+  Preferences > About > Legal information shows Apache for them (RAIL 18e).
+
 ## Where the source has to be, and for how long
 
 - **GPL-2.0** (the kernel, Kodi, Jellyfin, most of the userspace tools):

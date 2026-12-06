@@ -1,11 +1,15 @@
 # Wi-Fi and Bluetooth on porg
 
-Status, 5 December 2026: **two chips are verified.** The Intel 8265 below, and
+Status, 5 December 2026: **three chips are verified.** The Intel 8265 below;
 the **Realtek RTL8822CE** — in two different modules, Realtek's own and
 AzureWave's — which joins a WPA2 network on 5 GHz at 867 Mbit/s, downloads at
 about 510-580 Mbit/s, survives Wi-Fi being turned off and on, and pairs a
-SHIELD remote over BLE, after three more defects were fixed. It has its own
-section, [RTL8822CE](#rtl8822ce-5-december).
+SHIELD remote over BLE, after three more defects were fixed
+([RTL8822CE](#rtl8822ce-5-december)); and **Qualcomm's QCA6174A in a Killer
+1535**, which joins the same network at 867 Mbit/s with PMF on, downloads at
+about 510-540 Mbit/s and brings Bluetooth up, after four changes that run from turning
+its driver on to giving it firmware that can do PMF
+([Killer 1535](#killer-1535-qca6174a-5-december)).
 
 Status, 8 October 2026: **Wi-Fi and Bluetooth both work on an Intel
 Wireless-AC 8265**, from a cold boot, with no hand-holding, and a BLE
@@ -250,7 +254,7 @@ remote (`0955:7217`) bonded over BLE on 8 October and `hid-jarvis-remote`
 claimed it — the first time that driver has had real hardware on this build:
 
     Jarvis 0005: 0955:7217.0004: input,hidraw2:
-        BLUETOOTH HID v1.11 Gamepad [NVIDIA SHIELD Remote] on c8:09:a8:ff:0f:4f
+        BLUETOOTH HID v1.11 Gamepad [NVIDIA SHIELD Remote] on c8:09:a8:xx:xx:xx
 
 Android classifies it `KEYBOARD | DPAD | MIC | LIGHT | EXTERNAL` and uses the
 bespoke `/vendor/usr/keylayout/Vendor_0955_Product_7217.kl`. **All sixteen
@@ -350,8 +354,8 @@ fitted — which is exactly what `lkm_loader_target.sh` does on every board:
     rtl8822ce: disagrees about version of symbol wiphy_register
     rtl8822ce: Unknown symbol wiphy_register (err -22)
 
-The unload is now a function, `unload_cypress_stack()`, called by both the
-Intel and the Realtek branch. The Intel branch's behaviour is unchanged — the
+The unload is now a function, `unload_cypress_stack()`, called by the Intel,
+Realtek and Qualcomm branches. The Intel branch's behaviour is unchanged — the
 same four `rmmod`s, moved — but it has not been re-run on an 8265 since.
 
 ### 2. The driver will not probe without a channel-plan file
@@ -553,15 +557,247 @@ mostly receives streams this is the right way round, but it is a ceiling.
   ("rtl8822ce driver works with bcm userspace") and nothing above depended on
   them. Settings shows the factory MAC as the device's address.
 
+## Killer 1535 (QCA6174A, 5 December)
+
+**Works, Wi-Fi and Bluetooth, from a cold boot with nothing done by hand.**
+Fitted on 5 December; the final build booted twice, once from cold, and came
+up the same both times. The third chip, and the first that needed changes to
+kernel source, not just its configuration.
+
+The card is two devices. Wi-Fi is PCIe, `168c:003e` with subsystem
+`1a56:1535`, on `01:00.0`, and `ath10k_pci` reports
+`qca6174 hw3.2 target 0x05030000 chip_id 0x00340aff sub 1a56:1535`.
+Bluetooth is USB, `0cf3:e300`, which `btusb` takes as Qualcomm's ROME and
+patches (`patch rome 0x302`). `ath10k` is a SoftMAC driver on `mac80211`,
+like the 8265's `iwlmvm`, so it rests on the 8265's groundwork: fix 1 above
+for `mac80211`, and unloading the Cypress stack first (fix 4).
+
+Four things, in the order they surfaced.
+
+### 1. The kernel had no ath10k, and would not build it
+
+`CONFIG_ATH10K` and `CONFIG_ATH10K_PCI` were off in
+`tegra_android_defconfig`; NVIDIA's Linux `tegra_defconfig` has both. With
+them on, the kernel stopped building: GCC 9 warns `-Wpacked-not-aligned` on
+`struct ath10k_htt_txbuf` in `ath10k/htt.h`, a packed struct that contains
+one declared `__aligned(4)`, and `drivers/` builds with warnings as errors.
+Marking the outer struct `__aligned(4)` as well changes nothing in its
+layout: `__packed` keeps the members' offsets, and they total 40 bytes, so
+the stride of the array of them is unchanged. Both are on the kernel fork.
+`ATH10K_AHB`, which is for the IPQ4019 SoC, and `ATH10K_DEBUGFS`, which
+would select `RELAY` into the built-in kernel, stay off.
+
+### 2. The driver asked for firmware that cannot do PMF
+
+Pinned from linux-firmware in `firmware.json`, at the same tag as the
+Intel files: `firmware-6.bin`, `board-2.bin` and `board.bin` in
+`ath10k/QCA6174/hw3.0/` (hw3.2 silicon reads the hw3.0 directory), and the
+Bluetooth patch and configuration, `qca/rampatch_usb_00000302.bin` and
+`qca/nvm_usb_00000302.bin`, with the licence and notice files beside them.
+`board-2.bin` carries an entry for this exact card, keyed
+`bus=pci,vendor=168c,device=003e,subsystem-vendor=1a56,subsystem-device=1535`,
+and the driver logs `board_file api 2` when it uses it.
+
+**`firmware-6.bin` is the one this 4.9 driver did not ask for.** As forked
+it requested `firmware-5.bin` down to `firmware-2.bin`, and linux-firmware
+has never had a `firmware-5.bin` for this chip, so the first image ran
+`firmware-4.bin` — WLAN.RM.2.0-00180, from 2015 — which lacks the MFP
+feature: the driver prints `features wowlan,ignore-otp,no-4addr-pad`. The
+driver offered BIP, the management-frame cipher, anyway, doing it in
+software, and Android's supplicant defaults to `pmf=1`, so it negotiated
+protected management frames with any AP that offered them, as the bench
+router does. `iw dev wlan0 station dump` showed `MFP: yes`, and the link
+carried 68 Mbit/s down and 35 up. With the supplicant's default turned off
+by hand as an experiment: `MFP: no`, 364-527 down, 67 up.
+
+`firmware-6.bin` (WLAN.RM.4.4.1-00157) has `mfp`. Its API number looks like
+an interface change and is not one: upstream bumped it
+(aad1fd7f7677, "ath10k: bump up FW API to 6", v4.12) only to keep WLAN.RM.4.4
+firmware away from drivers without "ath10k: ignore configuring the incorrect
+board_id", because that firmware reports a board ID from OTP and
+uncalibrated modules report 0. This tree has that fix (628aa816ae05), so the
+backport is upstream's change — the filename define and a `MODULE_FIRMWARE`
+line — plus the request itself, added at the top of 4.9's unrolled order in
+`ath10k_core_fetch_firmware_files()`. It was tested first by putting
+`firmware-6.bin` where the driver already looked, then built in. With it
+the link negotiates PMF and keeps its full speed, so networks that require
+PMF — WPA3, OWE, WPA2 with PMF required — should too. None has been tried.
+WPA3 could be on the bench: the router's transition mode accepts SAE, so
+adding the network as WPA3-Personal would test it. OWE and WPA2 with PMF
+required need another access point.
+
+For a few hours the image carried a driver workaround instead: without the
+MFP bit, stop offering BIP, so the supplicant drops `pmf=1` wherever PMF is
+optional. That restored the speed, but every network that requires PMF would
+have been shut out, and so would open networks that Android upgrades to OWE
+by default. It never left the bench. If this card ever has to run
+`firmware-4.bin` again, that is the trade.
+
+`firmware-6.bin`'s notice also has no eCos entries, and every GPL entry in it
+is dual-licensed with BSD chosen. `firmware-4.bin`'s carried two eCos files
+whose source must be made available with the binary (RAIL 18e); the image no
+longer ships it.
+
+### 3. The loader found the Nano's Ethernet instead
+
+`perform_enumeration()` matched PCI devices on vendor alone. The Nano's own
+Ethernet is a Realtek, `10ec:8168` at `02:00.0`, so with a vendor the list
+did not know in the M.2 slot, the loop walked past the card and stopped on
+the Ethernet:
+
+    wifiloader: WiFi PCIE VendorID: 0x10ec, DeviceID: 0x8168
+
+and loaded nothing. With the RTL8822CE fitted it had looked fine only
+because the card, at `01:00.0`, comes first. The loop now skips anything
+that is not a network controller (PCI class `0x0280`) before it looks at the
+vendor, knows `0x168c`, and clears what it read if nothing matched. A new
+branch for `168c:003e` unloads the Cypress stack and loads `cfg80211`,
+`mac80211`, `ath`, `ath10k_core` and `ath10k_pci`, in that order, since
+`insmod` resolves no dependencies. `load_module()` now logs a refused
+`insmod` instead of discarding it: in a chain like that one failure makes
+every later module fail on unknown symbols, and the only trace was in
+`dmesg`.
+
+### 4. Bluetooth crash-looped on a vendor command
+
+`btusb` already knows `0cf3:e300` and patches it from the two files in 2.
+Android's stack then aborted within seconds of every start and never
+reached `ON`. At start it sends `LE_ADV_FILTER` (`0xfd57`) with the "read
+extended features" sub-command, the patched controller's Command Complete
+names opcode `0x0157` — the vendor bits missing — and the stack treats the
+mismatch as fatal:
+
+    Waiting for LE_ADV_FILTER(0xfd57), got Unknown OpCode(0x0157)
+
+Linux's BlueZ never sends Android's vendor commands, which is why the same
+firmware works there. The fix is
+`bluetooth.core.le.vendor_capabilities.enabled=false`: the stack then never
+asks for vendor capabilities and never sends any vendor command. What that
+costs on this card: plain BLE scans, filtered ones included, still work,
+with the filtering done on the host; scans with `setReportDelay()` above
+zero, or with first-match and match-lost callbacks, fail with
+`SCAN_FAILED_FEATURE_UNSUPPORTED`; only one advertiser runs at a time; and
+there is no controller energy or activity information.
+
+**A narrower switch also works, and was not chosen.**
+`bluetooth.le.disable_apcf_extended_features=1`, which LineageOS added in
+2023 for legacy controllers that crashed the stack and sets on its
+ROME-based Xiaomi MSM8996 phones, suppresses only the failing sub-command.
+With it and vendor capabilities on, the adapter came up, and an HCI snoop
+showed every vendor command the stack sent answered with the right opcode:
+the capability query (which reports 16 advertisers and 16 hardware filters),
+three APCF "set filtering parameters" commands and three energy-info
+requests. Most of what that switch would enable was never sent: APCF's
+enable and filter-content sub-commands, multi-advertising, batch scan and
+extended scan parameters. A bad reply to any of them would abort the stack
+whenever an app used it. The remote is this box's only input, so the image
+takes the blunt switch, which cannot abort.
+
+Only init and `vendor_init` may set that property, and the loader is
+neither, so it announces the card in a property of our own,
+`vendor.jetsontv.wifi.card=qca6174` (porg's sepolicy declares it and lets
+the loader set it), and `init.comms.rc` sets the switch on that trigger. It
+applies to this card only: the Intel 8265 and the RTL8822CE were verified
+with vendor capabilities on, and Broadcom's Bluetooth is untried.
+
+### Verifying it
+
+    $ adb logcat -d -s wifiloader
+    wifiloader: WiFi PCIE VendorID: 0x168c, DeviceID: 0x003e
+    wifiloader: unload brcmfmac (Cypress stack, no Broadcom card)
+    ... brcmutil, cy_cfg80211, compat ...
+    wifiloader: load cfg80211 module
+    wifiloader: load mac80211 module
+    wifiloader: load ath module
+    wifiloader: load ath10k_core module
+    wifiloader: load ath10k_pci module
+
+    $ adb shell dmesg | grep ath10k_pci
+    ... firmware ver WLAN.RM.4.4.1-00157-QCARMSWPZ-1 api 6 features wowlan,ignore-otp,mfp ...
+    ... board_file api 2 bmi_id N/A crc32 706c395e
+
+    $ adb shell getprop bluetooth.core.le.vendor_capabilities.enabled
+    false
+
+    $ adb shell iw dev wlan0 station dump | grep MFP
+    	MFP:		yes
+
+### What was measured
+
+Against the same router as the RTL8822CE, which runs WPA2/WPA3 transition
+mode (Android joins it as WPA2-PSK), 5 GHz channel 48:
+
+| | |
+| --- | --- |
+| PCIe | Gen1 x1 (the card's maximum), ASPM L0s+L1, MSI |
+| PHY | 2x2, HT40 on both bands, VHT80 with short GI on 5 GHz |
+| scan | 42 networks on both bands, DFS channels included |
+| link | -39 dBm, RX 866.7 Mbit/s (VHT-MCS 9, 80 MHz, two streams); the transmit rate is not reported |
+| network | DHCP, DNS, and Android's own probes: `VALIDATED`; `MFP: yes` |
+| latency, idle | 5.3 ms mean, 11.5 ms worst over 100 pings |
+| latency, during a scan | worst 160 and 130 ms across two scans, nothing lost, median 4 ms |
+| download | 512, 511 and 506 Mbit/s, TCP; 509-539 on an earlier boot of the same firmware |
+| upload | 59 to 64 Mbit/s, TCP, one stream (57-83 on the earlier boot); 136 in total with four streams (101) |
+| Wi-Fi off/on | three cycles: down and disassociated while off, associated about 3 s after it is turned back on, and passing traffic for a minute each time, with PMF; no SMMU faults, no firmware errors |
+| cold boot | Bluetooth `ON` with no crashes; Wi-Fi joins within 6 s of Ethernet going away |
+| screen off/on | still associated and passing traffic after a minute asleep; the SoC never suspended, so real suspend/resume is untested |
+
+All with `firmware-6.bin` and PMF on. The main figures are from the image
+as built; those in brackets are from an earlier boot of the same firmware.
+The same checks on `firmware-4.bin` with the interim workaround (PMF off)
+gave 536-549 down and 66-76 up, the same within the spread.
+
+**Scans do not stall it.** The firmware returns to the operating channel
+between scan channels by itself, so the RTL8822CE's four-second stall (its
+fix 4) has no counterpart here.
+
+**Upload is about 60 Mbit/s per stream, and not because of the CPU.** No
+core passed 30 % during a single-stream upload on the final build (71 % on
+one core in a sample on `firmware-4.bin`), so unlike the RTL8822CE this is
+not one core running out, and four streams together reach only about
+100-136 Mbit/s. The cause is not isolated. Two candidates: this firmware
+lacks `peer-flow-ctrl`, so `ath10k` runs without `mac80211`'s per-station
+transmit queues (`wake_tx_queue` is cleared in `ath10k_mac_register()`), and
+this 4.9 kernel predates the TCP small-queue allowance later kernels give
+Wi-Fi drivers so they can build aggregates. For a box that receives streams
+it is enough.
+
+### Things that mislead with this card
+
+- **`dmesg` reports failures that are not.** The pre-calibration and
+  calibration files are optional and absent, and every file that does load
+  first logs a direct-load failure with `-13` before ueventd's fallback
+  serves it, as the 8265's ucode does. The line that matters is
+  `firmware ver ... api 6 features wowlan,ignore-otp,mfp`; `api 4` means
+  the old firmware, and the PMF slowdown in fix 2.
+- **Android reports the link speed as 6 Mbps.** This firmware does not
+  report a transmit rate, so `iw` shows `tx bitrate: 6.0 MBit/s` while the
+  receive rate, `866.7 MBit/s VHT-MCS 9 80MHz short GI VHT-NSS 2`, is real.
+- **On `firmware-4.bin`, `MFP: yes` was the only sign of the slowdown.** The
+  link associated, validated and looked healthy while downloads ran at an
+  eighth of their speed.
+  On `firmware-6.bin`, `MFP: yes` is normal; check the firmware line above.
+- **The Broadcom private commands fail and the supplicant says the driver
+  `HANGED`.** tegra-common's supplicant is built with Broadcom's
+  `lib_driver_cmd`, whose `SETSUSPENDMODE`, `BTCOEXMODE` and `RXFILTER`
+  commands this driver does not have; after five failures in a row it
+  prints `CTRL-EVENT-DRIVER-STATE HANGED`. Nothing acts on it: no
+  self-recovery or restart was logged in any of the tests above.
+
 ## Other cards
 
 | card | Wi-Fi | Bluetooth |
 | --- | --- | --- |
 | Intel 8265 (`8086:24fd`) | works | works, BLE pairs |
 | RTL8822CE (`10ec:c822`), Realtek and AzureWave modules | works, 5 GHz associated and measured | works via `rtk_btusb`, BLE pairs |
+| Killer 1535, QCA6174A (`168c:003e`) | works, 5 GHz associated and measured, PMF on | works via `btusb`, with Android's vendor capabilities off; an existing BLE bond reconnects, fresh pairing untried |
 | BCM94356Z (`14e4:43ec`) | firmware in image, untested | firmware in image, untested |
 
 The Intel branch matches on **vendor**, not device: one driver covers the
 family, and the 8265 alone answers to several ids. Any Wireless-AC card
 `iwlwifi` knows should come up the same way, given its ucode in
-`firmware.json`.
+`firmware.json`. The Qualcomm branch is the opposite: it matches
+`168c:003e` alone, because every other chip `ath10k` drives needs firmware
+of its own that the image does not carry. Other QCA6174A cards should work
+from the same files — `board.bin` covers those without their own entry in
+`board-2.bin` — but only the Killer has been fitted.

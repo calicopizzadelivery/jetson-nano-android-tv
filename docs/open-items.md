@@ -9,15 +9,17 @@ Last reviewed 4 October 2026.
 ## Wi-Fi and Bluetooth
 
 **The goal is three verified cards**, so a user is not forced onto one part
-and a shortage of any single module does not block a build:
+and a shortage of any single module does not block a build. *Met 5
+December* by the Killer 1535 (item 34); the BCM4356 would be a fourth:
 
 | card | Wi-Fi | Bluetooth | state |
 | --- | --- | --- | --- |
 | **Intel 8265** (`8086:24fd`) | works | works, BLE pairs | **verified** 4 and 8 October — the reference |
 | **RTL8822CE** (`10ec:c822`) | works: 5 GHz, 867 Mbit/s link, ~510-580 Mbit/s down | works via `rtk_btusb`, BLE pairs | **verified** 5 December in two modules (Realtek, AzureWave), item 3 |
+| **Killer 1535** (QCA6174A, `168c:003e`) | works: 5 GHz, 867 Mbit/s link, ~510-540 Mbit/s down, PMF on | works via `btusb`, with Android's vendor capabilities off; an existing BLE bond reconnects | **verified** 5 December, item 34 |
 | **BCM4356** (`14e4:43ec`) | untried | firmware ships | **item 1a** — card needed |
 
-The first two rows are observations. The BCM4356 row is still an inference
+The first three rows are observations. The BCM4356 row is still an inference
 from what is in the image, and this repo has already shipped one confident
 wireless claim that was exactly backwards (RAIL 28) — so do not repeat it as
 fact until a card has actually been fitted. The RTL8822CE row was an
@@ -33,24 +35,25 @@ in NVIDIA's bring-up that had to be fixed first, is in `docs/wireless.md`.
    - ~~**Associate and measure.**~~ *Done 5 December, on the RTL8822CE:*
      WPA2 on 5 GHz at 867 Mbit/s, `VALIDATED`, 573-584 Mbit/s down. The
      8265 itself has still never joined a network, and game streaming over
-     Wi-Fi (item 22) is untested on either card.
+     Wi-Fi (item 20) is untested on any of the three cards.
    - **A Broadcom card has still never been tried.** The Realtek branch has
      now run (item 3); the Broadcom one has not (item 1a).
    - **Fix `lkm_loader_target.sh` properly.** It loads Cypress's stack on
      every boot keyed on the device tree, not on a card being present, and
      `cy_cfg80211` then owns `cfg80211`'s symbols so no driver built against
      the kernel's cfg80211 can load, SoftMAC or not. `wifi_loader.sh` unloads
-     it again — now from two branches, Intel and Realtek, through
-     `unload_cypress_stack()` — which works but is backwards.
+     it again — now from three branches, Intel, Realtek and Qualcomm,
+     through `unload_cypress_stack()` — which works but is backwards.
      The file is in `device/nvidia/foster`, which is **not one of our forks** —
      so this costs a thirteenth fork, or a way to override one file from
      porg. The same file is also why the Realtek card's Bluetooth needed the
      loader: it only ever modprobes `btusb`.
-1a. **Verify a BCM4356 end to end.** *Card needed.* The goal across 1a and
-   3 is **three wireless cards a user can buy with confidence**, so nobody is
-   forced onto one part. The Intel 8265 (Wi-Fi 4 October, Bluetooth and BLE
-   8 October) and the RTL8822CE (5 December, item 3) are proven; this is
-   card three.
+1a. **Verify a BCM4356 end to end.** *Card needed.* The goal across 1a, 3
+   and 34 was **three wireless cards a user can buy with confidence**, so
+   nobody is forced onto one part. The Intel 8265 (Wi-Fi 4 October, Bluetooth
+   and BLE 8 October), the RTL8822CE (5 December, item 3) and the Killer 1535
+   (5 December, item 34) are proven, so this would be card four: still worth
+   doing, because its firmware ships in every image already.
 
    **It should be easy**, because both its firmware files are already in
    the image — `brcmfmac4356-pcie.bin` and `BCM4356A3.hcd`, pulled from the
@@ -167,6 +170,60 @@ in NVIDIA's bring-up that had to be fixed first, is in `docs/wireless.md`.
      any L4T blob yet; this adds three more to the same question.
    - **The Intel branch was refactored but not re-run.** Same four `rmmod`s,
      now in `unload_cypress_stack()`; confirm on the next 8265 boot.
+
+34. **Killer 1535 (Qualcomm QCA6174A).** *Verified 5 December.* Wi-Fi and
+   Bluetooth come up from a cold boot with nothing done by hand: it joined
+   the bench router on 5 GHz at 867 Mbit/s with PMF on, `VALIDATED`, 506-539
+   Mbit/s down and about 60 up per stream, passed traffic after Wi-Fi was
+   turned off and on three times, and Bluetooth reached `ON` with no crashes
+   on both boots of the final build, one of them cold. Everything is in
+   `docs/wireless.md`, "Killer 1535".
+
+   It was the first card to need kernel source changes, not just
+   configuration. The kernel had no `ath10k` and would not build it under
+   GCC 9 until a struct in `htt.h` was marked aligned; the driver as forked
+   could not ask for `firmware-6.bin`, and the `firmware-4.bin` it did take
+   lacks management frame protection, which cut downloads to an eighth and
+   uploads to half on any network using PMF; the loader
+   matched on vendor alone and so found the Nano's own Realtek Ethernet
+   instead of the card; and Android's Bluetooth stack crash-looped on the
+   controller's reply to a vendor command, so vendor capabilities are off
+   for this card only.
+
+   The changes are in four places: the kernel fork (`ath10k` on, the
+   `htt.h` build fix, and upstream's firmware API 6 request backported),
+   tegra-common (`wifi_loader.sh`, `init.comms.rc`), porg (one property and
+   the sepolicy to set it), and this repo (eight pinned files in
+   `firmware.json`). Still open underneath it:
+   - **Networks that require PMF are untested** — WPA3 (SAE), OWE, or WPA2
+     with PMF set to required. They should work now that the firmware has
+     MFP and PMF runs at full speed on the bench router, but none has been
+     tried. WPA3 can be tried on the bench: the router's transition mode
+     accepts SAE, so add the network as WPA3-Personal. The other two need
+     another access point.
+   - **Bluetooth vendor capabilities, narrower switch.**
+     `bluetooth.le.disable_apcf_extended_features=1` with vendor
+     capabilities on also fixes the crash, and would enable hardware scan
+     filters, batch scan, 16 advertisers and energy reporting. Of those, only
+     APCF's "set filtering parameters" and energy info have been seen
+     answered correctly; APCF's enable and filter-content sub-commands,
+     multi-advertising, batch scan and extended scan parameters are
+     unverified on this firmware, and a bad reply to any of them would abort
+     the stack while an app used it. Switch only after exercising all of
+     them with an HCI snoop (`docs/wireless.md`, "Killer 1535", fix 4).
+   - **The loader's new PCI class filter has only run with this card
+     fitted.** The RTL8822CE and the 8265 are network controllers too
+     (`0x0280`) and should pass it unchanged; confirm on their next boots.
+   - **Upload is about 60 Mbit/s per stream** and 100-136 in total with
+     four streams, with no core saturated. The cause is not isolated;
+     `docs/wireless.md` names two candidates. Fine for a receiver.
+   - **A fresh BLE pairing through it.** The bench SHIELD remote's existing
+     bond reconnected through this radio with no re-pairing; forgetting it
+     and pairing again has not been tried on this card. With vendor
+     capabilities off, that discovery path is the one most worth checking.
+   - **Real suspend/resume is untested**, as on the RTL8822CE: the screen
+     went off and on, the SoC never suspended. Nor has the setup wizard run
+     with this card.
 
 4. **Bluetooth audio and controllers on real hardware.** The Audio output tile
    is verified against a virtual A2DP speaker only
@@ -363,7 +420,8 @@ in NVIDIA's bring-up that had to be fixed first, is in `docs/wireless.md`.
     the manifest reproduces rather than merely describing. The pointer is on
     the device too: Settings > About > About JetsonTV carries the source URL
     and the licence statement, and the image's own notices now credit every
-    licence in the tree.
+    licence of the modules the build knows about. Not the copied firmware:
+    that is listed under Apache-2.0, see 18e.
 
     **The bundle script landed 18 October**: `scripts/source-bundle.sh` reads
     a pinned manifest and archives every copyleft project **at the commit the
@@ -389,6 +447,23 @@ in NVIDIA's bring-up that had to be fixed first, is in `docs/wireless.md`.
 ~~18d. **The box calls itself "SHIELD Android TV".**~~ Done 30 September: it
     is JetsonTV, for the device name, Bluetooth and AirPlay. See
     `docs/branding.md`.
+18e. **Firmware licences, before any image is published.** Found 5 December
+    while adding the Killer 1535; `docs/source-release.md`, "Wireless
+    firmware", has the detail.
+    - ~~**The eCos source in Qualcomm's `firmware-4.bin`.**~~ *Settled 5
+      December, the same day:* the image ships `firmware-6.bin` instead, whose
+      notice has no eCos entries, after the kernel fork backported the API 6
+      request (item 34). Do not bring `firmware-4.bin` back without solving
+      this: its notice lists `cmnos_printf.c` and `cmnos_sscanf.c` under a
+      licence that requires their source with the binary.
+    - **The licence screen credits copied firmware to Apache-2.0.** The
+      owner's call. Intel's,
+      Qualcomm's and NVIDIA's blobs all reach `/vendor/etc/NOTICE.xml.gz`
+      through `PRODUCT_COPY_FILES`, which carries no licence metadata, so
+      they inherit the platform's Apache text. The real licence files are on
+      the device in `/vendor/firmware`; the screen does not show them. A fix
+      would generate licence modules for the pinned files from
+      `firmware.json`.
 ~~19. **Housekeeping.**~~ *Closed 18 October.* `/dlcache` is primed: **12 GB
     across sixteen sources** — the four SHIELD OTAs, the L4T trees for
     t186/t194/t210/t234, NVIDIA's licensed TLK binaries, and the stock

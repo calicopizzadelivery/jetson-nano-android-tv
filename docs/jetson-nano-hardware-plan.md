@@ -23,6 +23,11 @@
 > channel-plan file nothing installed, and its Bluetooth half needs a driver
 > nothing loaded. wireless.md has the detail.
 >
+> So does a **Killer 1535** (Qualcomm QCA6174A), also as of 5 December 2026,
+> a card this research never considered. It needed its driver turned on in
+> the kernel, newer firmware than this kernel asked for, and Android's
+> Bluetooth vendor features off for this card. wireless.md, "Killer 1535".
+>
 > The BCM4356 *should* work — its firmware ships — but **no Broadcom card
 > has ever been fitted to this board**. It is untested, not proven.
 

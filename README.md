@@ -183,9 +183,16 @@ the part most likely to save you weeks. The short version:
     BLE, and one already bonded to the box keeps working through it. One
     caveat against the 8265: upload tops out around 64-200 Mbit/s, because
     the driver's transmit path is CPU-bound.
+  - **Killer 1535** (Qualcomm QCA6174A, `168c:003e`) — **also verified**, 5
+    December 2026: Wi-Fi joins on 5 GHz at 867 Mbit/s with PMF on and
+    downloads at about 510-540 Mbit/s, and Bluetooth comes up. It needed its
+    driver turned on in the kernel, newer firmware than this kernel asked
+    for, and Android's Bluetooth vendor features turned off for this card,
+    because its controller answers one of them with a malformed reply.
+    Upload is about 60 Mbit/s per stream.
   - **BCM4356** (Lenovo BCM94356Z, FRU `00JT478`) — its Wi-Fi and Bluetooth
     firmware are both in the image, so it should work, but **nobody has ever
-    put one in this board**. Untested, not recommended over the other two.
+    put one in this board**. Untested, not recommended over the other three.
 - Both the developer (microSD, P3448-0000) and production (16 GB eMMC,
   P3448-0002) modules work from the same flash package.
 - Permanently out of reach, for cryptographic rather than packaging reasons:

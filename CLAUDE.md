@@ -145,11 +145,31 @@ associated but transmitting nothing — an SMMU fault on its PCIe reads
 "Wifi is connected" is not a test; ping the gateway for a minute. Verified
 in two modules, Realtek's and AzureWave's.
 
-**Bluetooth works on both verified cards.** The 8265 since 2026-10-04, after
-one sepolicy line (RAIL 1b), with BLE pairing from 10-08; the RTL8822CE since
-2026-12-05, where the SHIELD remote's existing LE bond reconnected through the
-new radio with no re-pairing (LE keys belong to the host, in `/data`), and a
-fresh BLE pairing from Pair accessory took 2.8 s. BCM4356 is untried.
+**A Killer 1535 (Qualcomm QCA6174A) works too, Wi-Fi and Bluetooth, as of
+2026-12-05**: 867 Mbit/s link, ~510-540 Mbit/s down with PMF on. Four fixes, in
+`docs/wireless.md` "Killer 1535". The kernel needed `CONFIG_ATH10K(_PCI)` and
+a GCC 9 `__aligned(4)` in `htt.h`. **The 4.9 driver as forked could only take
+`firmware-4.bin`, which lacks MFP**, so with Android's `pmf=1` default the
+link ran at 68 Mbit/s; the kernel fork now backports upstream's API 6
+request and the image ships `firmware-6.bin`. Its new API number was only a
+rename (upstream aad1fd7f7677), and its notice has none of `firmware-4.bin`'s
+eCos source terms, so do not go back to 4. The loader matched on vendor
+alone and found the Nano's own Realtek Ethernet until it filtered on PCI
+class `0x0280`. And Android's Bluetooth stack aborts on the controller's
+malformed reply to `LE_ADV_FILTER`, so `init.comms.rc` turns
+`bluetooth.core.le.vendor_capabilities.enabled` off when the loader sets
+`vendor.jetsontv.wifi.card=qca6174`; the narrower
+`bluetooth.le.disable_apcf_extended_features=1` also brings it up, but most
+of the vendor commands it would enable are unverified on this firmware
+(RAIL 34).
+
+**Bluetooth works on all three verified cards.** The 8265 since 2026-10-04,
+after one sepolicy line (RAIL 1b), with BLE pairing from 10-08; the RTL8822CE
+since 2026-12-05, where the SHIELD remote's existing LE bond reconnected
+through the new radio with no re-pairing (LE keys belong to the host, in
+`/data`), and a fresh BLE pairing from Pair accessory took 2.8 s; the Killer
+1535 since the same day, with Android's vendor capabilities off, where the
+same bond reconnected the same way. BCM4356 is untried.
 
 **Hard blockers, do not waste time on these:**
 - HDCP is not implemented in NVIDIA's Tegra Linux driver and never will be.
@@ -530,7 +550,7 @@ advances by itself. Demonstrated on a genuine first boot after a factory
 reset (`cmd recovery wipe ext4`):
 
     04:13:46  AddAccessoryActivity: startBluetoothPairer()
-    04:14:11  Starting pairing on 4C:BB:47:42:07:5B
+    04:14:11  Starting pairing on 4C:BB:47:xx:xx:xx
     04:14:24  BOND_BONDING => BOND_BONDED
     04:14:25  hh_add_device: ... [BT_TRANSPORT_LE]
     04:14:28  -> WelcomeActivity
